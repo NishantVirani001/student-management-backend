@@ -2,24 +2,40 @@
 from fastapi import FastAPI , HTTPException 
 import psycopg2
 from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
 
 # Here app is the object and FastAPI is the class
 app = FastAPI()
 
-# Here we create a object for the connect to the database
-connection = psycopg2.connect(
-    host = 'localhost',
-    port = '5432', # it's a postgresql port number
-    database = 'postgres',
-    user = 'postgres',
-    password = 'Nishant@001'
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
+
+# Here we create a object for the connect to the database
+# connection = psycopg2.connect(
+#     host = 'localhost',
+#     port = '5432', # it's a postgresql port number
+#     database = 'postgres',
+#     user = 'postgres',
+#     password = 'Nishant@001'
+# )
+
+# It's a connect to NEON Online Database and here use to like to connect
+connection = psycopg2.connect(os.getenv('DATABASE_URL')) 
 
 # This class use for the data validation it's not a normal class
 class Student(BaseModel):
-    id: int
-    name: str
-    course: str
+    id: int = None # None it's a defult value of variable
+    name: str = None
+    course: str = None
 
 '''
 Here @ is a Decoretor
@@ -123,3 +139,32 @@ def update_student_record(id: int, student: Student):
         raise HTTPException(status_code=400,detail=' New ID is Already Exists')
 
                         
+# Partial Update using PATCH Method
+# only update column value not whole row data
+@app.patch('/students/{id}')
+def partial_upadate(id: int,student: Student):
+    cursor = connection.cursor()
+    if(student.id != None):
+        cursor.execute('UPDATE students SET id=%s WHERE id=%s',(student.id, id))
+    if(student.name != None):
+        cursor.execute('UPDATE students SET name=%s WHERE id=%s',(student.name, id))
+    if(student.course != None):
+        cursor.execute('UPDATE students SET course=%s WHERE id=%s',(student.course, id))
+    if(cursor.rowcount == 0):
+        cursor.close()
+        raise HTTPException(status_code=404,detail='ID dose not Exists')
+    connection.commit()
+    cursor.close() 
+    raise HTTPException(status_code=200,detail='student Record Partialy Update Successfully!')
+
+#Use DELETE Method
+@app.delete('/students/{id}')
+def delete_student_record(id: int):
+    cursor = connection.cursor()
+    cursor.execute('DELETE FROM students WHERE id=%s',(id,))
+    connection.commit()
+    if(cursor.rowcount == 0):
+        cursor.close()
+        raise HTTPException(status_code=404, detail='Invalid Id')
+    cursor.close()
+    raise HTTPException(status_code=200, detail='student Record Delete Successfully!')
